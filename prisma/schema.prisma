@@ -1,0 +1,585 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------------------------
+// CORE ENUMS
+// ---------------------------------------------------------------------------------------------
+
+enum Role {
+  SUPERADMIN
+  SUPERVISOR
+  STAFF
+}
+
+enum ServicePillar {
+  LED
+  CONTENT_CREATION
+  ADVERTISEMENT
+  SYSTEM_AIO
+}
+
+enum ClientHealthStatus {
+  HEALTHY
+  AT_RISK
+  CRITICAL
+  DORMANT
+}
+
+enum FollowUpChannel {
+  CALL
+  WHATSAPP
+  EMAIL
+  MEETING
+}
+
+enum FollowUpStatus {
+  OPEN
+  DONE
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  OVERDUE
+}
+
+enum ProjectStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum ProjectTaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  DELAYED
+}
+
+enum ProjectAssetCategory {
+  BRIEF
+  MOCKUP
+  SITE_SPEC
+  WIREFRAME
+  MEDIA
+}
+
+// ---------------------------------------------------------------------------------------------
+// USERS, SETTINGS & AUDIT
+// ---------------------------------------------------------------------------------------------
+
+model User {
+  id                 String    @id @default(uuid())
+  name               String
+  email              String    @unique
+  password           String
+  role               Role      @default(STAFF)
+  department         String?
+  modules            String[]  @default([])
+  signatureUrl       String?
+  signatureUpdatedAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  auditLogs          AuditLog[]
+  followUps          CustomerFollowUp[]    @relation("FollowUpLogger")
+  uploadedSalesDocs  SalesDocumentIntake[] @relation("SalesDocumentUploader")
+  reviewedSalesDocs  SalesDocumentIntake[] @relation("SalesDocumentReviewer")
+  createdSalesOrders SalesOrder[]          @relation("SalesOrderCreator")
+  recordedPayments   SalesPaymentRecord[]  @relation("PaymentRecorder")
+  createdProjects    DigitalProject[]      @relation("ProjectCreator")
+  approvedProjects   DigitalProject[]      @relation("ProjectApprover")
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  userName  String
+  action    String
+  details   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+// ---------------------------------------------------------------------------------------------
+// CUSTOMERS, FOLLOW-UPS & SKU PRICING
+// ---------------------------------------------------------------------------------------------
+
+model Customer {
+  id                    String             @id @default(uuid())
+  customerCode          String             @unique
+  legalName             String
+  tradingName           String?
+  pic                   String?
+  email                 String?
+  phonePrimary          String?
+  phoneSecondary        String?
+  industry              String?
+  primaryPillar         ServicePillar      @default(LED)
+  zone                  String?
+  creditTermsRaw        String?
+  creditTermDays        Int?               @default(30)
+  salesRep              String?
+  companyRegistrationNo String?
+  tinNo                 String?
+  sstNo                 String?
+  healthStatus          ClientHealthStatus @default(HEALTHY)
+  healthOverrideStatus  ClientHealthStatus?
+  healthOverrideReason  String?            @db.Text
+  healthOverrideBy      String?
+  healthOverrideAt      DateTime?
+  lastOrderAt           DateTime?
+  lastFollowUpAt        DateTime?
+  nextFollowUpAt        DateTime?
+  followUpNotes         String?            @db.Text
+  status                String             @default("ACTIVE")
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  addresses       CustomerAddress[]
+  followUps       CustomerFollowUp[]
+  skuPrices       CustomerSkuPrice[]
+  documentIntakes SalesDocumentIntake[]
+  salesOrders     SalesOrder[]
+  projects        DigitalProject[]
+
+  @@index([legalName])
+  @@index([primaryPillar])
+  @@index([healthStatus])
+  @@index([nextFollowUpAt])
+}
+
+model CustomerAddress {
+  id                String   @id @default(uuid())
+  customerId        String
+  addressType       String   @default("BILLING")
+  label             String   @default("Primary Address")
+  attentionTo       String?
+  phone             String?
+  addressLine1      String?
+  addressLine2      String?
+  city              String?
+  state             String?
+  postcode          String?
+  country           String?  @default("MALAYSIA")
+  fullAddress       String?  @db.Text
+  latitude          Float?
+  longitude         Float?
+  geocodedAt        DateTime?
+  geocodeSource     String?
+  isDefaultBilling  Boolean  @default(true)
+  isDefaultDelivery Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, label])
+  @@index([customerId])
+  @@index([latitude, longitude])
+}
+
+model CustomerFollowUp {
+  id             String          @id @default(uuid())
+  customerId     String
+  pillar         ServicePillar   @default(LED)
+  channel        FollowUpChannel @default(WHATSAPP)
+  summary        String          @db.Text
+  outcome        String?
+  status         FollowUpStatus  @default(DONE)
+  nextFollowUpAt DateTime?
+  loggedById     String?
+  createdAt      DateTime        @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  loggedBy User?    @relation("FollowUpLogger", fields: [loggedById], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt])
+  @@index([nextFollowUpAt])
+}
+
+model SkuMasterPrice {
+  id           String        @id @default(uuid())
+  sku          String        @unique
+  name         String
+  pillar       ServicePillar @default(LED)
+  category     String?       @default("Digital Service")
+  description  String?       @db.Text
+  defaultPrice Decimal       @default(0) @db.Decimal(14, 2)
+  uom          String        @default("PACKAGE")
+  currency     String        @default("MYR")
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([pillar, isActive])
+}
+
+model CustomerSkuPrice {
+  id         String   @id @default(uuid())
+  customerId String
+  sku        String
+  unitPrice  Decimal  @default(0) @db.Decimal(14, 2)
+  uom        String   @default("PACKAGE")
+  currency   String   @default("MYR")
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, sku])
+  @@index([customerId])
+  @@index([sku])
+}
+
+// ---------------------------------------------------------------------------------------------
+// SALES INTAKE, ORDERS & AR COLLECTIONS
+// ---------------------------------------------------------------------------------------------
+
+model SalesDocumentIntake {
+  id                String         @id @default(uuid())
+  fileName          String
+  r2ObjectKey       String         @unique
+  mimeType          String
+  fileSize          Int
+  pillar            ServicePillar?
+  status            String         @default("UPLOADED") // UPLOADED, PROCESSING, NEEDS_REVIEW, APPROVED_INTAKE, SO_CREATED, FAILED
+  documentType      String?        @default("PURCHASE_ORDER")
+  extractedData     Json?
+  validationIssues  Json?
+  aiModel           String?
+  aiProcessedAt     DateTime?
+  errorMessage      String?        @db.Text
+  matchedCustomerId String?
+  uploadedById      String
+  reviewedById      String?
+  reviewedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  matchedCustomer Customer?   @relation(fields: [matchedCustomerId], references: [id], onDelete: SetNull)
+  uploadedBy      User        @relation("SalesDocumentUploader", fields: [uploadedById], references: [id])
+  reviewedBy      User?       @relation("SalesDocumentReviewer", fields: [reviewedById], references: [id])
+  salesOrder      SalesOrder?
+
+  @@index([status, createdAt])
+  @@index([matchedCustomerId])
+}
+
+model SalesOrder {
+  id                      String        @id @default(uuid())
+  internalSoNo            String        @unique
+  sourceDocumentId        String?       @unique
+  customerId              String
+  pillar                  ServicePillar @default(LED)
+  status                  String        @default("CONFIRMED") // DRAFT, CONFIRMED, IN_DELIVERY, COMPLETED, CANCELLED
+  poNumber                String?
+  orderDate               DateTime?     @db.Date
+  dueDate                 DateTime?     @db.Date
+  paymentTermsSnapshot    String?
+  billingAddressSnapshot  Json?
+  deliveryContactSnapshot String?
+  deliveryPhoneSnapshot   String?
+  currency                String        @default("MYR")
+  subtotal                Decimal       @default(0) @db.Decimal(14, 2)
+  discountTotal           Decimal       @default(0) @db.Decimal(14, 2)
+  taxTotal                Decimal       @default(0) @db.Decimal(14, 2)
+  grandTotal              Decimal       @default(0) @db.Decimal(14, 2)
+  paidAmount              Decimal       @default(0) @db.Decimal(14, 2)
+  paymentStatus           PaymentStatus @default(UNPAID)
+  orderRemarks            String?       @db.Text
+  createdById             String
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  customer       Customer             @relation(fields: [customerId], references: [id])
+  sourceDocument SalesDocumentIntake? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
+  createdBy      User                 @relation("SalesOrderCreator", fields: [createdById], references: [id])
+  items          SalesOrderLineItem[]
+  payments       SalesPaymentRecord[]
+  linkedProject  DigitalProject?
+
+  @@index([customerId, createdAt])
+  @@index([pillar, status])
+  @@index([paymentStatus, dueDate])
+}
+
+model SalesOrderLineItem {
+  id                  String  @id @default(uuid())
+  salesOrderId        String
+  sku                 String?
+  descriptionSnapshot String
+  uom                 String  @default("PACKAGE")
+  qtyOrdered          Decimal @db.Decimal(14, 2)
+  unitPrice           Decimal @default(0) @db.Decimal(14, 2)
+  discountAmount      Decimal @default(0) @db.Decimal(14, 2)
+  taxAmount           Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal           Decimal @default(0) @db.Decimal(14, 2)
+  remarks             String?
+
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+
+  @@index([salesOrderId])
+  @@index([sku])
+}
+
+model SalesPaymentRecord {
+  id           String   @id @default(uuid())
+  salesOrderId String
+  amount       Decimal  @db.Decimal(14, 2)
+  paidAt       DateTime @default(now())
+  method       String   @default("BANK_TRANSFER") // BANK_TRANSFER, CHEQUE, FPX, CASH
+  referenceNo  String?
+  remarks      String?  @db.Text
+  recordedById String?
+  createdAt    DateTime @default(now())
+
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  recordedBy User?      @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([salesOrderId, paidAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// DIGITAL PROJECTS MODULE (ADAPTED FROM NRHO PROJECT)
+// ---------------------------------------------------------------------------------------------
+
+model DigitalProject {
+  id                     String        @id @default(uuid())
+  projectCode            String        @unique // e.g. BO2D-2026-001
+  pillar                 ServicePillar @default(LED)
+  title                  String
+  description            String?       @db.Text
+  siteOrPlatform         String?
+  projectManager         String?
+  clientName             String?
+  customerId             String?
+  salesOrderId           String?       @unique
+  status                 ProjectStatus @default(DRAFT)
+
+  // Executive Approval Flow
+  submittedForApprovalAt DateTime?
+  approvedById           String?
+  approvedBy             User?         @relation("ProjectApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt             DateTime?
+  approvalRemarks        String?       @db.Text
+
+  startDate              DateTime?
+  targetCompletionDate   DateTime?
+  actualCompletionDate   DateTime?
+
+  totalBqAmount          Float         @default(0)
+  totalPoAmount          Float         @default(0)
+  totalInvoicedAmount    Float         @default(0)
+
+  aiSummary              String?       @db.Text
+  aiGeneratedAt          DateTime?
+
+  createdById            String?
+  createdBy              User?         @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  customer               Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesOrder             SalesOrder?   @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  bqItems                DigitalProjectBqItem[]
+  tasks                  DigitalProjectTask[]
+  assets                 DigitalProjectAsset[]
+  purchaseOrders         DigitalProjectPO[]
+  deliveryOrders         DigitalProjectDO[]
+  invoices               DigitalProjectInvoice[]
+  auditLogs              DigitalProjectAuditLog[]
+  qaSessions             DigitalProjectQaSession[]
+
+  @@index([pillar, status])
+  @@index([customerId])
+}
+
+model DigitalProjectBqItem {
+  id          String         @id @default(uuid())
+  projectId   String
+  project     DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  category    String
+  itemCode    String?
+  description String         @db.Text
+  quantity    Float          @default(1.0)
+  unit        String         @default("PACKAGE")
+  unitRate    Float          @default(0.0)
+  amount      Float          @default(0.0)
+  orderIndex  Int            @default(0)
+  createdAt   DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectTask {
+  id              String            @id @default(uuid())
+  projectId       String
+  project         DigitalProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskName        String
+  description     String?           @db.Text
+  assignedTo      String?
+  plannedWeek     Int
+  currentWeek     Int
+  startDate       DateTime?
+  endDate         DateTime?
+  status          ProjectTaskStatus @default(PENDING)
+  progressPercent Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  rescheduleLogs  DigitalProjectTaskRescheduleLog[]
+
+  @@index([projectId])
+  @@index([currentWeek])
+}
+
+model DigitalProjectTaskRescheduleLog {
+  id         String             @id @default(uuid())
+  taskId     String
+  task       DigitalProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  fromWeek   Int
+  toWeek     Int
+  reason     String             @db.Text
+  recordedBy String
+  createdAt  DateTime           @default(now())
+
+  @@index([taskId])
+}
+
+// Replaces Floor Plans & Blueprints -> Briefs, Mockups & Technical Specs
+model DigitalProjectAsset {
+  id            String               @id @default(uuid())
+  projectId     String
+  project       DigitalProject       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title         String
+  assetCategory ProjectAssetCategory @default(BRIEF)
+  fileUrl       String
+  fileType      String               // IMAGE, PDF, VIDEO, LINK
+  fileSize      Int?
+  notes         String?              @db.Text
+  uploadedBy    String?
+  createdAt     DateTime             @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectPO {
+  id         String         @id @default(uuid())
+  projectId  String
+  project    DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  poNumber   String
+  vendorName String
+  amount     Float
+  status     String         @default("ISSUED")
+  issueDate  DateTime       @default(now())
+  fileUrl    String?
+  notes      String?        @db.Text
+  createdAt  DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectDO {
+  id           String         @id @default(uuid())
+  projectId    String
+  project      DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  doNumber     String
+  vendorName   String
+  receivedDate DateTime       @default(now())
+  receivedBy   String
+  itemsSummary String?        @db.Text
+  fileUrl      String?
+  notes        String?        @db.Text
+  createdAt    DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectInvoice {
+  id            String         @id @default(uuid())
+  projectId     String
+  project       DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoiceNumber String
+  vendorName    String
+  amount        Float
+  status        String         @default("UNPAID") // UNPAID, PAID
+  invoiceDate   DateTime       @default(now())
+  dueDate       DateTime?
+  fileUrl       String?
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectAuditLog {
+  id        String         @id @default(uuid())
+  projectId String
+  project   DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  action    String
+  details   String?        @db.Text
+  actorName String
+  createdAt DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+// Replaces UAT -> QA & Client Sign-Off
+model DigitalProjectQaSession {
+  id             String                @id @default(uuid())
+  projectId      String
+  project        DigitalProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reviewerName   String?
+  reviewerPhone  String?
+  platformOrSite String?
+  clientEntity   String?
+  startDate      DateTime?
+  endDate        DateTime?
+  overallResult  String                @default("PENDING") // PENDING, PASSED, REVISION_REQUIRED
+  notes          String?               @db.Text
+  verifiedBySign String?
+  verifiedByDate DateTime?
+  clientSign     String?
+  clientSignDate DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  items          DigitalProjectQaItem[]
+
+  @@index([projectId])
+}
+
+model DigitalProjectQaItem {
+  id               String                  @id @default(uuid())
+  qaSessionId      String
+  qaSession        DigitalProjectQaSession @relation(fields: [qaSessionId], references: [id], onDelete: Cascade)
+  bqItemId         String?
+  deliverableTitle String                  @db.Text
+  deliveryStatus   String                  @default("COMPLETED") // COMPLETED, IN_PROGRESS, PENDING
+  qaResult         String                  @default("PASS")      // PASS, REVISION, PENDING, NA
+  remarks          String?                 @db.Text
+  orderIndex       Int                     @default(0)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([qaSessionId])
+}

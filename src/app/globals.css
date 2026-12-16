@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+}
+
+body {
+  background-color: #f9fafb;
+  color: #111827;
+  font-family: Inter, Arial, Helvetica, sans-serif;
+}
+
+/* Keep Leaflet map controls cleanly below Topbar (z-30) and Slide-over Drawer (z-50) */
+.leaflet-pane {
+  z-index: 10 !important;
+}
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 15 !important;
+}
+.leaflet-tooltip-pane {
+  z-index: 18 !important;
+}
+
+@keyframes bo2-health-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.bo2-critical-pulse {
+  animation: bo2-health-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    background: white !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr,
+  blockquote,
+  .print-avoid-break,
+  .info-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
