@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { getAccessInfo } from "@/lib/access"
-import { putObjectWithFallback, deleteObjectSafe } from "@/lib/r2"
+import { putObjectWithFallback, deleteObjectSafe, resolveProjectFileUrl } from "@/lib/r2"
 import type {
   ProjectAssetCategory,
   ProjectStatus,
@@ -11,22 +11,95 @@ import type {
   ServicePillar,
 } from "@prisma/client"
 
+async function storeUploadedProjectFile(
+  projectId: string,
+  folder: string,
+  file: File
+): Promise<{
+  fileName: string
+  fileUrl: string
+  fileKey: string
+  fileType: string
+  fileSize: number
+}> {
+  const buffer = Buffer.from(await file.arrayBuffer())
+  const ext = file.name.split(".").pop()?.toLowerCase() || "bin"
+  const fileType = file.type.startsWith("image/")
+    ? "IMAGE"
+    : file.type === "application/pdf" || ext === "pdf"
+      ? "PDF"
+      : file.type.startsWith("video/")
+        ? "VIDEO"
+        : "DOCUMENT"
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_")
+  const stored = await putObjectWithFallback(
+    `projects/${projectId}/${folder}/${Date.now()}-${safeName}`,
+    buffer,
+    file.type || "application/octet-stream"
+  )
+  const fileKey = stored.key
+  const fileUrl = resolveProjectFileUrl(fileKey, stored.url) || stored.url || stored.key
+  return {
+    fileName: file.name,
+    fileUrl,
+    fileKey,
+    fileType,
+    fileSize: file.size,
+  }
+}
+
+async function syncProjectProposalValuation(projectId: string) {
+  const active = await prisma.digitalProjectProposal.findFirst({
+    where: { projectId, status: { in: ["ACTIVE", "APPROVED"] } },
+    orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
+    select: { valuationAmount: true },
+  })
+  const fallback =
+    active ??
+    (await prisma.digitalProjectProposal.findFirst({
+      where: { projectId },
+      orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }],
+      select: { valuationAmount: true },
+    }))
+
+  await prisma.digitalProject.update({
+    where: { id: projectId },
+    data: { proposalValuation: fallback?.valuationAmount ?? 0 },
+  })
+}
+
 export async function getDigitalProjects() {
   try {
     const projects = await prisma.digitalProject.findMany({
       orderBy: { createdAt: "desc" },
-      include: {
-        createdBy: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
+      select: {
+        id: true,
+        projectCode: true,
+        pillar: true,
+        title: true,
+        siteOrPlatform: true,
+        projectManager: true,
+        clientName: true,
+        status: true,
+        startDate: true,
+        targetCompletionDate: true,
+        totalBqAmount: true,
+        totalPoAmount: true,
+        totalInvoicedAmount: true,
+        proposalValuation: true,
+        createdAt: true,
         customer: { select: { id: true, legalName: true, customerCode: true } },
         _count: {
           select: {
             tasks: true,
             bqItems: true,
             assets: true,
+            proposals: true,
             purchaseOrders: true,
             deliveryOrders: true,
             invoices: true,
+            receipts: true,
+            supportingDocs: true,
           },
         },
         tasks: { select: { status: true } },
@@ -48,7 +121,7 @@ export async function getDigitalProjects() {
         projectCode: p.projectCode,
         pillar: p.pillar,
         title: p.title,
-        description: p.description,
+        description: null,
         siteOrPlatform: p.siteOrPlatform,
         projectManager: p.projectManager,
         clientName: p.clientName || p.customer?.legalName || null,
@@ -58,6 +131,7 @@ export async function getDigitalProjects() {
         totalBqAmount: p.totalBqAmount,
         totalPoAmount: p.totalPoAmount,
         totalInvoicedAmount: p.totalInvoicedAmount,
+        proposalValuation: p.proposalValuation,
         counts: p._count,
         progressPercent,
         qaStatus: p.qaSessions[0]?.overallResult || "PENDING",
@@ -87,9 +161,12 @@ export async function getDigitalProjectById(id: string) {
           include: { rescheduleLogs: { orderBy: { createdAt: "desc" } } },
         },
         assets: { orderBy: { createdAt: "desc" } },
+        proposals: { orderBy: [{ versionNumber: "desc" }, { createdAt: "desc" }] },
         purchaseOrders: { orderBy: { issueDate: "desc" } },
         deliveryOrders: { orderBy: { receivedDate: "desc" } },
         invoices: { orderBy: { invoiceDate: "desc" } },
+        receipts: { orderBy: { receiptDate: "desc" } },
+        supportingDocs: { orderBy: { createdAt: "desc" } },
         auditLogs: { orderBy: { createdAt: "desc" } },
         qaSessions: {
           orderBy: { createdAt: "desc" },
@@ -134,6 +211,10 @@ export async function createDigitalProject(formData: FormData) {
     let clientName = String(formData.get("clientName") || "").trim() || null
     const startRaw = String(formData.get("startDate") || "").trim()
     const targetRaw = String(formData.get("targetCompletionDate") || "").trim()
+    const proposalValuationRaw = parseFloat(String(formData.get("proposalValuation") || "0")) || 0
+    const proposalTitle = String(formData.get("proposalTitle") || "").trim()
+    const proposalNotes = String(formData.get("proposalNotes") || "").trim() || null
+    const proposalFile = formData.get("proposalFile") as File | null
 
     if (customerId && !clientName) {
       const cust = await prisma.customer.findUnique({
@@ -157,6 +238,7 @@ export async function createDigitalProject(formData: FormData) {
         clientName,
         startDate: startRaw ? new Date(startRaw) : null,
         targetCompletionDate: targetRaw ? new Date(targetRaw) : null,
+        proposalValuation: proposalValuationRaw > 0 ? proposalValuationRaw : 0,
         createdById: access.userId,
         auditLogs: {
           create: {
@@ -167,6 +249,25 @@ export async function createDigitalProject(formData: FormData) {
         },
       },
     })
+
+    if (proposalFile && proposalFile.size > 0) {
+      const uploaded = await storeUploadedProjectFile(created.id, "proposals", proposalFile)
+      await prisma.digitalProjectProposal.create({
+        data: {
+          projectId: created.id,
+          versionNumber: 1,
+          title: proposalTitle || `Proposal v1 — ${title}`,
+          valuationAmount: proposalValuationRaw > 0 ? proposalValuationRaw : 0,
+          status: "ACTIVE",
+          fileName: uploaded.fileName,
+          fileUrl: uploaded.fileUrl,
+          fileKey: uploaded.fileKey,
+          fileSize: uploaded.fileSize,
+          notes: proposalNotes,
+          uploadedBy: access.name || "Team Member",
+        },
+      })
+    }
 
     revalidatePath("/projects")
     revalidatePath("/dashboard")
@@ -650,6 +751,139 @@ export async function saveProjectQaSession(
   }
 }
 
+export async function uploadProjectProposal(projectId: string, formData: FormData) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const title = String(formData.get("title") || "").trim()
+    const valuationAmount = parseFloat(String(formData.get("valuationAmount") || "0")) || 0
+    const notes = String(formData.get("notes") || "").trim() || null
+    const setAsActive = String(formData.get("setAsActive") ?? "true") !== "false"
+    const file = formData.get("file") as File | null
+
+    if (!file || file.size === 0) {
+      return { success: false, error: "Please attach a Proposal PDF file." }
+    }
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    if (!isPdf) {
+      return { success: false, error: "Only PDF files are allowed for proposals." }
+    }
+    if (valuationAmount < 0) {
+      return { success: false, error: "Valuation amount cannot be negative." }
+    }
+
+    const latest = await prisma.digitalProjectProposal.findFirst({
+      where: { projectId },
+      orderBy: { versionNumber: "desc" },
+      select: { versionNumber: true },
+    })
+    const versionNumber = (latest?.versionNumber || 0) + 1
+
+    const uploaded = await storeUploadedProjectFile(projectId, "proposals", file)
+
+    if (setAsActive) {
+      await prisma.digitalProjectProposal.updateMany({
+        where: { projectId, status: "ACTIVE" },
+        data: { status: "SUPERSEDED" },
+      })
+    }
+
+    await prisma.digitalProjectProposal.create({
+      data: {
+        projectId,
+        versionNumber,
+        title: title || `Proposal v${versionNumber}`,
+        valuationAmount,
+        status: setAsActive ? "ACTIVE" : "SUPERSEDED",
+        fileName: uploaded.fileName,
+        fileUrl: uploaded.fileUrl,
+        fileKey: uploaded.fileKey,
+        fileSize: uploaded.fileSize,
+        notes,
+        uploadedBy: access.name || "Team Member",
+      },
+    })
+
+    await syncProjectProposalValuation(projectId)
+
+    await prisma.digitalProjectAuditLog.create({
+      data: {
+        projectId,
+        action: "PROPOSAL_UPLOADED",
+        details: `Attached Proposal v${versionNumber} (${uploaded.fileName}) — Valuation RM ${valuationAmount.toFixed(2)}`,
+        actorName: access.name || "Team Member",
+      },
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    revalidatePath("/projects")
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to upload proposal."
+    return { success: false, error: msg }
+  }
+}
+
+export async function setActiveProjectProposal(proposalId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const target = await prisma.digitalProjectProposal.findUnique({
+      where: { id: proposalId },
+    })
+    if (!target || target.projectId !== projectId) {
+      return { success: false, error: "Proposal not found." }
+    }
+
+    await prisma.$transaction([
+      prisma.digitalProjectProposal.updateMany({
+        where: { projectId, status: "ACTIVE" },
+        data: { status: "SUPERSEDED" },
+      }),
+      prisma.digitalProjectProposal.update({
+        where: { id: proposalId },
+        data: { status: "ACTIVE" },
+      }),
+      prisma.digitalProject.update({
+        where: { id: projectId },
+        data: { proposalValuation: target.valuationAmount },
+      }),
+    ])
+
+    revalidatePath(`/projects/${projectId}`)
+    revalidatePath("/projects")
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to update active proposal."
+    return { success: false, error: msg }
+  }
+}
+
+export async function deleteProjectProposal(proposalId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectProposal.findUnique({ where: { id: proposalId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectProposal.delete({ where: { id: proposalId } })
+    await syncProjectProposalValuation(projectId)
+
+    revalidatePath(`/projects/${projectId}`)
+    revalidatePath("/projects")
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete proposal."
+    return { success: false, error: msg }
+  }
+}
+
 export async function createProjectPO(projectId: string, formData: FormData) {
   try {
     const access = await getAccessInfo()
@@ -659,13 +893,24 @@ export async function createProjectPO(projectId: string, formData: FormData) {
     const vendorName = String(formData.get("vendorName") || "").trim()
     const amount = parseFloat(String(formData.get("amount") || "0")) || 0
     const notes = String(formData.get("notes") || "").trim() || null
+    const file = formData.get("file") as File | null
 
     if (!poNumber || !vendorName || amount <= 0) {
       return { success: false, error: "PO Number, vendor name, and positive amount are required." }
     }
 
+    let fileName: string | null = null
+    let fileUrl: string | null = null
+    let fileKey: string | null = null
+    if (file && file.size > 0) {
+      const uploaded = await storeUploadedProjectFile(projectId, "po", file)
+      fileName = uploaded.fileName
+      fileUrl = uploaded.fileUrl
+      fileKey = uploaded.fileKey
+    }
+
     await prisma.digitalProjectPO.create({
-      data: { projectId, poNumber, vendorName, amount, notes },
+      data: { projectId, poNumber, vendorName, amount, notes, fileName, fileUrl, fileKey },
     })
 
     const agg = await prisma.digitalProjectPO.aggregate({
@@ -687,6 +932,35 @@ export async function createProjectPO(projectId: string, formData: FormData) {
   }
 }
 
+export async function deleteProjectPO(poId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectPO.findUnique({ where: { id: poId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectPO.delete({ where: { id: poId } })
+    const agg = await prisma.digitalProjectPO.aggregate({
+      where: { projectId },
+      _sum: { amount: true },
+    })
+    await prisma.digitalProject.update({
+      where: { id: projectId },
+      data: { totalPoAmount: agg._sum.amount || 0 },
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    revalidatePath("/projects/financial")
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete PO."
+    return { success: false, error: msg }
+  }
+}
+
 export async function createProjectDO(projectId: string, formData: FormData) {
   try {
     const access = await getAccessInfo()
@@ -697,19 +971,59 @@ export async function createProjectDO(projectId: string, formData: FormData) {
     const receivedBy = String(formData.get("receivedBy") || "").trim() || access.name || "Team"
     const itemsSummary = String(formData.get("itemsSummary") || "").trim() || null
     const notes = String(formData.get("notes") || "").trim() || null
+    const file = formData.get("file") as File | null
 
     if (!doNumber || !vendorName) {
       return { success: false, error: "Handover / DO number and vendor are required." }
     }
 
+    let fileName: string | null = null
+    let fileUrl: string | null = null
+    let fileKey: string | null = null
+    if (file && file.size > 0) {
+      const uploaded = await storeUploadedProjectFile(projectId, "do", file)
+      fileName = uploaded.fileName
+      fileUrl = uploaded.fileUrl
+      fileKey = uploaded.fileKey
+    }
+
     await prisma.digitalProjectDO.create({
-      data: { projectId, doNumber, vendorName, receivedBy, itemsSummary, notes },
+      data: {
+        projectId,
+        doNumber,
+        vendorName,
+        receivedBy,
+        itemsSummary,
+        notes,
+        fileName,
+        fileUrl,
+        fileKey,
+      },
     })
 
     revalidatePath(`/projects/${projectId}`)
     return { success: true }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to record handover/DO."
+    return { success: false, error: msg }
+  }
+}
+
+export async function deleteProjectDO(doId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectDO.findUnique({ where: { id: doId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectDO.delete({ where: { id: doId } })
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete DO."
     return { success: false, error: msg }
   }
 }
@@ -724,9 +1038,20 @@ export async function createProjectInvoice(projectId: string, formData: FormData
     const amount = parseFloat(String(formData.get("amount") || "0")) || 0
     const dueDateRaw = String(formData.get("dueDate") || "").trim()
     const notes = String(formData.get("notes") || "").trim() || null
+    const file = formData.get("file") as File | null
 
     if (!invoiceNumber || !vendorName || amount <= 0) {
       return { success: false, error: "Invoice number, vendor, and positive amount are required." }
+    }
+
+    let fileName: string | null = null
+    let fileUrl: string | null = null
+    let fileKey: string | null = null
+    if (file && file.size > 0) {
+      const uploaded = await storeUploadedProjectFile(projectId, "invoices", file)
+      fileName = uploaded.fileName
+      fileUrl = uploaded.fileUrl
+      fileKey = uploaded.fileKey
     }
 
     await prisma.digitalProjectInvoice.create({
@@ -737,6 +1062,9 @@ export async function createProjectInvoice(projectId: string, formData: FormData
         amount,
         dueDate: dueDateRaw ? new Date(dueDateRaw) : null,
         notes,
+        fileName,
+        fileUrl,
+        fileKey,
       },
     })
 
@@ -755,6 +1083,212 @@ export async function createProjectInvoice(projectId: string, formData: FormData
     return { success: true }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to create invoice."
+    return { success: false, error: msg }
+  }
+}
+
+export async function deleteProjectInvoice(invoiceId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectInvoice.findUnique({ where: { id: invoiceId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectInvoice.delete({ where: { id: invoiceId } })
+    const agg = await prisma.digitalProjectInvoice.aggregate({
+      where: { projectId },
+      _sum: { amount: true },
+    })
+    await prisma.digitalProject.update({
+      where: { id: projectId },
+      data: { totalInvoicedAmount: agg._sum.amount || 0 },
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    revalidatePath("/projects/financial")
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete invoice."
+    return { success: false, error: msg }
+  }
+}
+
+export async function attachProjectFinancialFile(
+  projectId: string,
+  recordType: "PO" | "DO" | "INVOICE" | "RECEIPT",
+  recordId: string,
+  formData: FormData
+) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const file = formData.get("file") as File | null
+    if (!file || file.size === 0) {
+      return { success: false, error: "Please select a file to upload." }
+    }
+
+    const folderMap = { PO: "po", DO: "do", INVOICE: "invoices", RECEIPT: "receipts" }
+    const uploaded = await storeUploadedProjectFile(projectId, folderMap[recordType], file)
+    const patch = {
+      fileName: uploaded.fileName,
+      fileUrl: uploaded.fileUrl,
+      fileKey: uploaded.fileKey,
+    }
+
+    if (recordType === "PO") {
+      await prisma.digitalProjectPO.update({ where: { id: recordId }, data: patch })
+    } else if (recordType === "DO") {
+      await prisma.digitalProjectDO.update({ where: { id: recordId }, data: patch })
+    } else if (recordType === "INVOICE") {
+      await prisma.digitalProjectInvoice.update({ where: { id: recordId }, data: patch })
+    } else {
+      await prisma.digitalProjectReceipt.update({ where: { id: recordId }, data: patch })
+    }
+
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to attach file."
+    return { success: false, error: msg }
+  }
+}
+
+export async function createProjectReceipt(projectId: string, formData: FormData) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const receiptNumber = String(formData.get("receiptNumber") || "").trim()
+    const payerOrVendor = String(formData.get("payerOrVendor") || "").trim()
+    const amount = parseFloat(String(formData.get("amount") || "0")) || 0
+    const paymentMethod = String(formData.get("paymentMethod") || "BANK_TRANSFER").trim()
+    const receiptDateRaw = String(formData.get("receiptDate") || "").trim()
+    const notes = String(formData.get("notes") || "").trim() || null
+    const file = formData.get("file") as File | null
+
+    if (!receiptNumber || !payerOrVendor || amount <= 0) {
+      return {
+        success: false,
+        error: "Receipt number, payer/vendor name, and positive amount are required.",
+      }
+    }
+
+    let fileName: string | null = null
+    let fileUrl: string | null = null
+    let fileKey: string | null = null
+    if (file && file.size > 0) {
+      const uploaded = await storeUploadedProjectFile(projectId, "receipts", file)
+      fileName = uploaded.fileName
+      fileUrl = uploaded.fileUrl
+      fileKey = uploaded.fileKey
+    }
+
+    await prisma.digitalProjectReceipt.create({
+      data: {
+        projectId,
+        receiptNumber,
+        payerOrVendor,
+        amount,
+        paymentMethod,
+        receiptDate: receiptDateRaw ? new Date(receiptDateRaw) : new Date(),
+        notes,
+        fileName,
+        fileUrl,
+        fileKey,
+        uploadedBy: access.name || "Team Member",
+      },
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to record receipt."
+    return { success: false, error: msg }
+  }
+}
+
+export async function deleteProjectReceipt(receiptId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectReceipt.findUnique({ where: { id: receiptId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectReceipt.delete({ where: { id: receiptId } })
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete receipt."
+    return { success: false, error: msg }
+  }
+}
+
+export async function uploadProjectSupportingDoc(projectId: string, formData: FormData) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const docType = String(formData.get("docType") || "OTHER").trim().toUpperCase()
+    const title = String(formData.get("title") || "").trim()
+    const referenceNo = String(formData.get("referenceNo") || "").trim() || null
+    const amountRaw = String(formData.get("amount") || "").trim()
+    const amount = amountRaw ? parseFloat(amountRaw) : null
+    const notes = String(formData.get("notes") || "").trim() || null
+    const file = formData.get("file") as File | null
+
+    if (!file || file.size === 0) {
+      return { success: false, error: "Please select a document file to upload." }
+    }
+
+    const uploaded = await storeUploadedProjectFile(projectId, "supporting-docs", file)
+
+    await prisma.digitalProjectSupportingDoc.create({
+      data: {
+        projectId,
+        docType,
+        title: title || file.name,
+        referenceNo,
+        amount: amount !== null && Number.isFinite(amount) ? amount : null,
+        fileName: uploaded.fileName,
+        fileUrl: uploaded.fileUrl,
+        fileKey: uploaded.fileKey,
+        fileType: uploaded.fileType,
+        fileSize: uploaded.fileSize,
+        notes,
+        uploadedBy: access.name || "Team Member",
+      },
+    })
+
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to upload supporting document."
+    return { success: false, error: msg }
+  }
+}
+
+export async function deleteProjectSupportingDoc(docId: string, projectId: string) {
+  try {
+    const access = await getAccessInfo()
+    if (!access) return { success: false, error: "Unauthorized" }
+
+    const existing = await prisma.digitalProjectSupportingDoc.findUnique({ where: { id: docId } })
+    if (existing?.fileKey && !existing.fileKey.startsWith("inline://")) {
+      await deleteObjectSafe(existing.fileKey).catch(() => null)
+    }
+
+    await prisma.digitalProjectSupportingDoc.delete({ where: { id: docId } })
+    revalidatePath(`/projects/${projectId}`)
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete supporting document."
     return { success: false, error: msg }
   }
 }

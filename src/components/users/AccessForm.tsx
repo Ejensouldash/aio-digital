@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { motion, AnimatePresence } from "framer-motion"
 import {
   Save,
   Loader2,
@@ -114,10 +113,9 @@ export function AccessForm({
             </span>
           </div>
           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-            <motion.div
-              animate={{ width: `${percent}%` }}
-              transition={{ type: "spring", stiffness: 300, damping: 28 }}
-              className="h-full bg-emerald-600 rounded-full"
+            <div
+              style={{ width: `${percent}%` }}
+              className="h-full bg-emerald-600 rounded-full transition-all duration-200"
             />
           </div>
         </div>
@@ -166,10 +164,8 @@ export function AccessForm({
       </div>
 
       {msg && (
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-3.5 rounded-xl text-xs font-bold border flex items-center gap-2 ${
+        <div
+          className={`p-3.5 rounded-xl text-xs font-bold border flex items-center gap-2 bo2-fade-in ${
             msg.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
               : "bg-rose-50 border-rose-200 text-rose-800"
@@ -177,7 +173,7 @@ export function AccessForm({
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           {msg.text}
-        </motion.div>
+        </div>
       )}
 
       {/* Categories Accordion */}
@@ -227,84 +223,73 @@ export function AccessForm({
                     onClick={() => setExpanded((prev) => ({ ...prev, [cat.id]: !isOpen }))}
                     className="p-1 text-slate-400 hover:text-slate-800 cursor-pointer"
                   >
-                    <motion.div
-                      animate={{ rotate: isOpen ? 180 : 0 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </motion.div>
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform duration-150 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
                   </button>
                 </div>
               </div>
 
-              <AnimatePresence initial={false}>
-                {isOpen && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="divide-y divide-slate-100 border-t border-slate-100">
-                      {cat.modules.map((mod) => {
-                        const enabled = selectedModules.includes(mod.id)
-                        return (
-                          <div
-                            key={mod.id}
-                            onClick={() => toggleModule(mod.id)}
-                            className={`px-5 py-3.5 flex items-center justify-between gap-4 cursor-pointer transition-colors ${
-                              enabled ? "bg-emerald-50/40" : "bg-white hover:bg-slate-50/80"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div
-                                className={`p-2 rounded-xl border shrink-0 ${
-                                  enabled
-                                    ? "bg-emerald-100 text-emerald-700 border-emerald-200"
-                                    : "bg-slate-50 text-slate-400 border-slate-200"
-                                }`}
-                              >
-                                <mod.icon className="h-4 w-4" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-xs sm:text-sm font-bold text-slate-900">
-                                  {mod.name}
-                                </p>
-                                <p className="text-[11px] text-slate-500 mt-0.5">
-                                  {mod.description}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Animated Toggle Switch */}
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={enabled}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                toggleModule(mod.id)
-                              }}
-                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                                enabled ? "bg-emerald-600" : "bg-slate-200"
+              {isOpen && (
+                <div className="overflow-hidden">
+                  <div className="divide-y divide-slate-100 border-t border-slate-100">
+                    {cat.modules.map((mod) => {
+                      const enabled = selectedModules.includes(mod.id)
+                      return (
+                        <div
+                          key={mod.id}
+                          onClick={() => toggleModule(mod.id)}
+                          className={`px-5 py-3.5 flex items-center justify-between gap-4 cursor-pointer transition-colors ${
+                            enabled ? "bg-emerald-50/40" : "bg-white hover:bg-slate-50/80"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`p-2 rounded-xl border shrink-0 ${
+                                enabled
+                                  ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                  : "bg-slate-50 text-slate-400 border-slate-200"
                               }`}
                             >
-                              <motion.span
-                                layout
-                                transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                                className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm ${
-                                  enabled ? "translate-x-6" : "translate-x-1"
-                                }`}
-                              />
-                            </button>
+                              <mod.icon className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                                {mod.name}
+                              </p>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {mod.description}
+                              </p>
+                            </div>
                           </div>
-                        )
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+
+                          {/* Lightweight Toggle Switch */}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleModule(mod.id)
+                            }}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                              enabled ? "bg-emerald-600" : "bg-slate-200"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                                enabled ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )
         })}
@@ -318,7 +303,7 @@ export function AccessForm({
       </div>
 
       {/* Save Action Footer */}
-      <div className="sticky bottom-4 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl p-4 shadow-lg flex items-center justify-between gap-3">
+      <div className="sticky bottom-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-lg flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() =>
@@ -333,12 +318,11 @@ export function AccessForm({
           <RotateCcw className="h-3.5 w-3.5" /> Reset Changes
         </button>
 
-        <motion.button
+        <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          whileTap={{ scale: 0.97 }}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-black shadow-sm transition cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-black shadow-sm transition active:scale-[0.97] cursor-pointer disabled:opacity-60"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -346,7 +330,7 @@ export function AccessForm({
             <Save className="h-4 w-4" />
           )}
           Save Access Permissions ({grantedCount}/{totalCount})
-        </motion.button>
+        </button>
       </div>
     </div>
   )

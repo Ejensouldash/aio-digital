@@ -27,5 +27,5 @@ export default async function UsersPage() {
     createdAt: u.createdAt.toISOString(),
   }))
 
-  return <UsersClient users={users} />
+  return <UsersClient users={users} currentUserId={access.userId} />
 }

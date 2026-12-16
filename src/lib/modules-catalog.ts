@@ -47,7 +47,7 @@ export const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "DASHBOARD_VIEW",
         name: "Executive Dashboard & Analytics",
-        description: "View 4-pillar revenue analytics, pending queue, and client-health heatmap.",
+        description: "View 5-pillar revenue analytics, pending queue, and client-health heatmap.",
         icon: LayoutDashboard,
       },
       {
@@ -67,7 +67,7 @@ export const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "PROJECTS_CATALOG",
         name: "Project Catalog & Overview",
-        description: "Browse and filter digital projects across LED, Content, Ads, and System AIO.",
+        description: "Browse and filter digital projects across LED, Content, Ads, System AIO, and Rental.",
         icon: FolderKanban,
       },
       {
@@ -129,7 +129,7 @@ export const MODULE_CATEGORIES: CategoryDef[] = [
       {
         id: "SALES_OVERVIEW",
         name: "Sales Overview Dashboard",
-        description: "View 4-pillar sales totals, overdue alerts, and recent order feed.",
+        description: "View 5-pillar sales totals, overdue alerts, and recent order feed.",
         icon: ShoppingCart,
       },
       {

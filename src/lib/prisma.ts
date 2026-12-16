@@ -3,9 +3,12 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient } from "@prisma/client"
 import dotenv from "dotenv"
 
-dotenv.config({ path: ".env", override: true })
+if (process.env.NODE_ENV !== "production") {
+  dotenv.config({ path: ".env", override: false })
+}
 
-let connectionString = process.env.DATABASE_URL || ""
+let connectionString =
+  process.env.DATABASE_URL_POOLED?.trim() || process.env.DATABASE_URL?.trim() || ""
 
 if (connectionString.includes("pooler.supabase.com")) {
   connectionString = connectionString.replace(":5432/", ":6543/")
@@ -14,22 +17,26 @@ if (connectionString.includes("pooler.supabase.com")) {
   }
 }
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
+const globalForPrisma = globalThis as unknown as {
+  prisma?: PrismaClient
+  pgPool?: Pool
+}
 
 function createPrismaClient(): PrismaClient {
-  const isProd = process.env.NODE_ENV === "production"
-  const pool = new Pool({
-    connectionString,
-    max: isProd ? 2 : 5,
-    idleTimeoutMillis: isProd ? 3000 : 10000,
-    connectionTimeoutMillis: 5000,
-  })
+  const pool =
+    globalForPrisma.pgPool ??
+    new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+      keepAlive: true,
+    })
+
+  globalForPrisma.pgPool = pool
   const adapter = new PrismaPg(pool)
   return new PrismaClient({ adapter })
 }
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient()
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma
-}
+globalForPrisma.prisma = prisma

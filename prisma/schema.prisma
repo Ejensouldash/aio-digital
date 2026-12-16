@@ -21,6 +21,7 @@ enum ServicePillar {
   CONTENT_CREATION
   ADVERTISEMENT
   SYSTEM_AIO
+  RENTAL
 }
 
 enum ClientHealthStatus {
@@ -269,15 +270,15 @@ model SalesDocumentIntake {
   aiProcessedAt     DateTime?
   errorMessage      String?        @db.Text
   matchedCustomerId String?
-  uploadedById      String
+  uploadedById      String?
   reviewedById      String?
   reviewedAt        DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   matchedCustomer Customer?   @relation(fields: [matchedCustomerId], references: [id], onDelete: SetNull)
-  uploadedBy      User        @relation("SalesDocumentUploader", fields: [uploadedById], references: [id])
-  reviewedBy      User?       @relation("SalesDocumentReviewer", fields: [reviewedById], references: [id])
+  uploadedBy      User?       @relation("SalesDocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  reviewedBy      User?       @relation("SalesDocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   salesOrder      SalesOrder?
 
   @@index([status, createdAt])
@@ -306,13 +307,13 @@ model SalesOrder {
   paidAmount              Decimal       @default(0) @db.Decimal(14, 2)
   paymentStatus           PaymentStatus @default(UNPAID)
   orderRemarks            String?       @db.Text
-  createdById             String
+  createdById             String?
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt
 
   customer       Customer             @relation(fields: [customerId], references: [id])
   sourceDocument SalesDocumentIntake? @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
-  createdBy      User                 @relation("SalesOrderCreator", fields: [createdById], references: [id])
+  createdBy      User?                @relation("SalesOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
   items          SalesOrderLineItem[]
   payments       SalesPaymentRecord[]
   linkedProject  DigitalProject?
@@ -389,6 +390,7 @@ model DigitalProject {
   totalBqAmount          Float         @default(0)
   totalPoAmount          Float         @default(0)
   totalInvoicedAmount    Float         @default(0)
+  proposalValuation      Float         @default(0)
 
   aiSummary              String?       @db.Text
   aiGeneratedAt          DateTime?
@@ -403,9 +405,12 @@ model DigitalProject {
   bqItems                DigitalProjectBqItem[]
   tasks                  DigitalProjectTask[]
   assets                 DigitalProjectAsset[]
+  proposals              DigitalProjectProposal[]
   purchaseOrders         DigitalProjectPO[]
   deliveryOrders         DigitalProjectDO[]
   invoices               DigitalProjectInvoice[]
+  receipts               DigitalProjectReceipt[]
+  supportingDocs         DigitalProjectSupportingDoc[]
   auditLogs              DigitalProjectAuditLog[]
   qaSessions             DigitalProjectQaSession[]
 
@@ -482,6 +487,25 @@ model DigitalProjectAsset {
   @@index([projectId])
 }
 
+model DigitalProjectProposal {
+  id              String         @id @default(uuid())
+  projectId       String
+  project         DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionNumber   Int            @default(1)
+  title           String
+  valuationAmount Float          @default(0)
+  status          String         @default("ACTIVE") // ACTIVE, SUPERSEDED, APPROVED, REJECTED
+  fileName        String
+  fileUrl         String
+  fileKey         String?
+  fileSize        Int?
+  notes           String?        @db.Text
+  uploadedBy      String?
+  createdAt       DateTime       @default(now())
+
+  @@index([projectId, versionNumber])
+}
+
 model DigitalProjectPO {
   id         String         @id @default(uuid())
   projectId  String
@@ -491,7 +515,9 @@ model DigitalProjectPO {
   amount     Float
   status     String         @default("ISSUED")
   issueDate  DateTime       @default(now())
+  fileName   String?
   fileUrl    String?
+  fileKey    String?
   notes      String?        @db.Text
   createdAt  DateTime       @default(now())
 
@@ -507,7 +533,9 @@ model DigitalProjectDO {
   receivedDate DateTime       @default(now())
   receivedBy   String
   itemsSummary String?        @db.Text
+  fileName     String?
   fileUrl      String?
+  fileKey      String?
   notes        String?        @db.Text
   createdAt    DateTime       @default(now())
 
@@ -524,11 +552,52 @@ model DigitalProjectInvoice {
   status        String         @default("UNPAID") // UNPAID, PAID
   invoiceDate   DateTime       @default(now())
   dueDate       DateTime?
+  fileName      String?
   fileUrl       String?
+  fileKey       String?
   notes         String?        @db.Text
   createdAt     DateTime       @default(now())
 
   @@index([projectId])
+}
+
+model DigitalProjectReceipt {
+  id            String         @id @default(uuid())
+  projectId     String
+  project       DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  receiptNumber String
+  payerOrVendor String
+  amount        Float          @default(0)
+  receiptDate   DateTime       @default(now())
+  paymentMethod String?        @default("BANK_TRANSFER")
+  fileName      String?
+  fileUrl       String?
+  fileKey       String?
+  notes         String?        @db.Text
+  uploadedBy    String?
+  createdAt     DateTime       @default(now())
+
+  @@index([projectId])
+}
+
+model DigitalProjectSupportingDoc {
+  id          String         @id @default(uuid())
+  projectId   String
+  project     DigitalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  docType     String         @default("OTHER") // INVOICE, RECEIPT, PO, QUOTATION, AGREEMENT, PAYMENT_SLIP, LOA, OTHER
+  title       String
+  referenceNo String?
+  amount      Float?
+  fileName    String
+  fileUrl     String
+  fileKey     String?
+  fileType    String         @default("PDF") // PDF, IMAGE, DOCUMENT
+  fileSize    Int?
+  notes       String?        @db.Text
+  uploadedBy  String?
+  createdAt   DateTime       @default(now())
+
+  @@index([projectId, docType])
 }
 
 model DigitalProjectAuditLog {

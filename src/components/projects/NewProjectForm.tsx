@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { createDigitalProject } from "@/app/actions/projects"
 import { SERVICE_PILLARS } from "@/lib/pillars"
-import { ArrowLeft, FolderPlus, Loader2, AlertCircle, Send } from "lucide-react"
+import { ArrowLeft, FolderPlus, Loader2, AlertCircle, Send, FileText } from "lucide-react"
 
 export function NewProjectForm({
   customers,
@@ -182,6 +182,67 @@ export function NewProjectForm({
                 name="targetCompletionDate"
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600"
               />
+            </div>
+          </div>
+
+          {/* Optional Initial Proposal (PDF) & Valuation */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-rose-600" />
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                  Initial Proposal (PDF) &amp; Valuation (Optional)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Attach Proposal v1 PDF and estimated project valuation (RM) now, or add versions later inside the project workspace.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">Proposal Title</label>
+                <input
+                  type="text"
+                  name="proposalTitle"
+                  placeholder="e.g. Initial Commercial Proposal v1"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">
+                  Proposal Valuation (RM)
+                </label>
+                <input
+                  type="number"
+                  name="proposalValuation"
+                  step="0.01"
+                  min="0"
+                  placeholder="e.g. 25000.00"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-cyan-600"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">Proposal PDF File</label>
+                <input
+                  type="file"
+                  name="proposalFile"
+                  accept="application/pdf,.pdf"
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-rose-50 file:text-rose-700 file:font-bold cursor-pointer"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">Proposal Notes</label>
+                <input
+                  type="text"
+                  name="proposalNotes"
+                  placeholder="Validity, discount notes, or key scope..."
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600"
+                />
+              </div>
             </div>
           </div>
 

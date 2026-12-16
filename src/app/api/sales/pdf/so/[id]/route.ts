@@ -31,7 +31,7 @@ export async function GET(
 
   doc.setFontSize(10)
   doc.setFont("helvetica", "normal")
-  doc.text("LED · Content Creation · Advertisement · System AIO", 14, 26)
+  doc.text("LED · Content Creation · Advertisement · System AIO · Rental", 14, 26)
 
   doc.setFontSize(14)
   doc.setFont("helvetica", "bold")

@@ -440,7 +440,13 @@ export async function importCustomersExcelAction(formData: FormData) {
 
       const codeRaw = String(row.customerCode || row["Customer Code"] || "").trim()
       const pillarRaw = String(row.primaryPillar || row.Pillar || "LED").toUpperCase()
-      const primaryPillar: ServicePillar = ["LED", "CONTENT_CREATION", "ADVERTISEMENT", "SYSTEM_AIO"].includes(
+      const primaryPillar: ServicePillar = [
+        "LED",
+        "CONTENT_CREATION",
+        "ADVERTISEMENT",
+        "SYSTEM_AIO",
+        "RENTAL",
+      ].includes(
         pillarRaw
       )
         ? (pillarRaw as ServicePillar)

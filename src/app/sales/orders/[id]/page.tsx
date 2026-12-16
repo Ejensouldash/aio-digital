@@ -63,7 +63,7 @@ export default async function SalesOrderDetailPage({
             <p className="text-xs text-slate-500 mt-1">
               Client: <strong className="text-slate-800">{order.customer.legalName}</strong> · PO:{" "}
               <span className="font-mono">{order.poNumber || "-"}</span> · Created by{" "}
-              {order.createdBy.name}
+              {order.createdBy?.name || "System"}
             </p>
           </div>
 

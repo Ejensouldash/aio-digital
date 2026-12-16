@@ -13,7 +13,12 @@ export const DIGITAL_MODULES = [
 
 export type DigitalModuleKey = (typeof DIGITAL_MODULES)[number]
 
-export type ServicePillarKey = "LED" | "CONTENT_CREATION" | "ADVERTISEMENT" | "SYSTEM_AIO"
+export type ServicePillarKey =
+  | "LED"
+  | "CONTENT_CREATION"
+  | "ADVERTISEMENT"
+  | "SYSTEM_AIO"
+  | "RENTAL"
 
 export const SERVICE_PILLARS: Array<{
   key: ServicePillarKey
@@ -55,6 +60,14 @@ export const SERVICE_PILLARS: Array<{
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
     accentHex: "#059669",
   },
+  {
+    key: "RENTAL",
+    label: "Rental Solutions",
+    shortLabel: "Rental",
+    description: "LED screen rentals, event AV equipment, staging & short-term leasing",
+    badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
+    accentHex: "#e11d48",
+  },
 ]
 
 export const PILLAR_MAP: Record<ServicePillarKey, (typeof SERVICE_PILLARS)[number]> = {
@@ -62,6 +75,7 @@ export const PILLAR_MAP: Record<ServicePillarKey, (typeof SERVICE_PILLARS)[numbe
   CONTENT_CREATION: SERVICE_PILLARS[1],
   ADVERTISEMENT: SERVICE_PILLARS[2],
   SYSTEM_AIO: SERVICE_PILLARS[3],
+  RENTAL: SERVICE_PILLARS[4],
 }
 
 export function getPillarMeta(pillar: string | null | undefined) {
@@ -86,6 +100,7 @@ export const DIGITAL_UOMS = [
 
 export const DIGITAL_BQ_CATEGORIES = [
   "LED HARDWARE & RIGGING",
+  "EQUIPMENT & LED RENTAL",
   "DOOH AIRTIME & SCREEN SLOT",
   "CONTENT PRODUCTION & SHOOT",
   "DESIGN & MOTION GRAPHICS",

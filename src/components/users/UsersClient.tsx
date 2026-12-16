@@ -3,7 +3,6 @@
 import { useState, useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { motion, AnimatePresence } from "framer-motion"
 import {
   Users,
   UserPlus,
@@ -14,6 +13,8 @@ import {
   ShieldAlert,
   Loader2,
   X,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react"
 import { PageEntrance } from "@/components/ui/MotionPrimitives"
 import {
@@ -43,12 +44,22 @@ const DEFAULT_STAFF_MODULES = [
   "SALES_ORDERS",
 ]
 
-export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
+export function UsersClient({
+  users,
+  currentUserId,
+}: {
+  users: UserDirectoryRow[]
+  currentUserId?: string
+}) {
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [showAdd, setShowAdd] = useState(false)
   const [editingUser, setEditingUser] = useState<UserDirectoryRow | null>(null)
   const [editPassword, setEditPassword] = useState("")
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [actionMsg, setActionMsg] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  )
 
   // Add form state
   const [name, setName] = useState("")
@@ -92,6 +103,7 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
     setEmail("")
     setPassword("")
     setDepartment("")
+    setActionMsg({ type: "success", text: `User "${name.trim()}" created successfully.` })
     router.refresh()
   }
 
@@ -112,8 +124,30 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
       setError(res.error || "Failed to update user.")
       return
     }
+    const savedName = editingUser.name
     setEditingUser(null)
     setEditPassword("")
+    setActionMsg({ type: "success", text: `Updated "${savedName}" successfully.` })
+    router.refresh()
+  }
+
+  const handleDeleteUser = async (user: UserDirectoryRow) => {
+    if (user.id === currentUserId) {
+      setActionMsg({ type: "error", text: "You cannot delete your own active account." })
+      return
+    }
+    if (!confirm(`Delete user "${user.name}" (${user.role})? Historical sales & project records will be preserved.`)) {
+      return
+    }
+    setDeletingId(user.id)
+    setActionMsg(null)
+    const res = await deleteUserAction(user.id)
+    setDeletingId(null)
+    if (!res.success) {
+      setActionMsg({ type: "error", text: res.error || "Failed to delete user." })
+      return
+    }
+    setActionMsg({ type: "success", text: `User "${user.name}" deleted successfully.` })
     router.refresh()
   }
 
@@ -150,6 +184,33 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
           </button>
         </div>
       </div>
+
+      {/* Action Feedback Banner */}
+      {actionMsg && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-bold ${
+            actionMsg.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {actionMsg.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            {actionMsg.text}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionMsg(null)}
+            className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Directory Table (No inline modules column; dedicated Access button per row) */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
@@ -253,15 +314,25 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={async () => {
-                          if (!confirm(`Delete user ${user.name}?`)) return
-                          await deleteUserAction(user.id)
-                          router.refresh()
-                        }}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                        title="Delete User"
+                        type="button"
+                        disabled={deletingId === user.id || user.id === currentUserId}
+                        onClick={() => handleDeleteUser(user)}
+                        className={`p-1.5 rounded-lg transition ${
+                          user.id === currentUserId
+                            ? "text-slate-300 cursor-not-allowed"
+                            : "text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        }`}
+                        title={
+                          user.id === currentUserId
+                            ? "You cannot delete your own active account"
+                            : "Delete User"
+                        }
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {deletingId === user.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </td>
@@ -277,21 +348,9 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
       </div>
 
       {/* Add User Modal */}
-      <AnimatePresence>
-        {showAdd && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ type: "spring", stiffness: 420, damping: 30 }}
-              className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            >
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 bo2-fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
               <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
                 <h3 className="text-sm font-black">Add New User</h3>
                 <button onClick={() => setShowAdd(false)} className="cursor-pointer">
@@ -365,27 +424,14 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          </div>
+      )}
 
       {/* Edit User Details Modal */}
-      <AnimatePresence>
-        {editingUser && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ type: "spring", stiffness: 420, damping: 30 }}
-              className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            >
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 bo2-fade-in">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
               <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
                 <h3 className="text-sm font-black">Edit User: {editingUser.name}</h3>
                 <button onClick={() => setEditingUser(null)} className="cursor-pointer">
@@ -459,10 +505,9 @@ export function UsersClient({ users }: { users: UserDirectoryRow[] }) {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          </div>
+      )}
     </PageEntrance>
   )
 }

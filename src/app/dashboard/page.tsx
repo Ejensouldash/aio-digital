@@ -34,13 +34,33 @@ export default async function DashboardPage() {
     prisma.salesOrder
       .findMany({
         orderBy: { createdAt: "desc" },
-        include: { customer: { select: { legalName: true } } },
+        select: {
+          id: true,
+          internalSoNo: true,
+          customerId: true,
+          pillar: true,
+          grandTotal: true,
+          paidAmount: true,
+          paymentStatus: true,
+          status: true,
+          orderDate: true,
+          createdAt: true,
+          dueDate: true,
+          customer: { select: { legalName: true } },
+        },
       })
       .catch(() => []),
     prisma.digitalProject
       .findMany({
         orderBy: { createdAt: "desc" },
-        include: {
+        select: {
+          id: true,
+          projectCode: true,
+          title: true,
+          pillar: true,
+          status: true,
+          clientName: true,
+          totalBqAmount: true,
           tasks: { select: { status: true } },
           qaSessions: { orderBy: { createdAt: "desc" }, take: 1, select: { overallResult: true } },
         },
@@ -52,6 +72,13 @@ export default async function DashboardPage() {
         where: { status: { in: ["UPLOADED", "PROCESSING", "NEEDS_REVIEW"] } },
         orderBy: { createdAt: "desc" },
         take: 25,
+        select: {
+          id: true,
+          fileName: true,
+          pillar: true,
+          status: true,
+          createdAt: true,
+        },
       })
       .catch(() => []),
   ])

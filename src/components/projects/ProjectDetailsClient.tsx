@@ -3,7 +3,6 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { motion, AnimatePresence } from "framer-motion"
 import { PageEntrance } from "@/components/ui/MotionPrimitives"
 import {
   ArrowLeft,
@@ -23,6 +22,7 @@ import {
   Loader2,
   RotateCcw,
   FileDown,
+  FileText,
 } from "lucide-react"
 import { formatCurrencyMYR, formatMalaysiaDate } from "@/lib/dateTime"
 import { getPillarMeta } from "@/lib/pillars"
@@ -33,8 +33,9 @@ import { ProjectQaSignOffTab } from "./ProjectQaSignOffTab"
 import { ProjectAssetsTab } from "./ProjectAssetsTab"
 import { ProjectFinancialTab } from "./ProjectFinancialTab"
 import { ProjectFullReportTab } from "./ProjectFullReportTab"
+import { ProjectProposalsTab } from "./ProjectProposalsTab"
 
-type TabType = "timeline" | "costing" | "qa" | "assets" | "financial" | "report"
+type TabType = "timeline" | "proposals" | "costing" | "qa" | "assets" | "financial" | "report"
 
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
   DRAFT: { label: "Draft / Quotation", cls: "bg-amber-50 text-amber-800 border-amber-200" },
@@ -82,6 +83,7 @@ export function ProjectDetailsClient({
   const router = useRouter()
   const allowedTabs = ([
     ...(tabPermissions.timeline ? ["timeline"] : []),
+    ...(tabPermissions.costing || tabPermissions.assets ? ["proposals"] : []),
     ...(tabPermissions.costing ? ["costing"] : []),
     ...(tabPermissions.qa ? ["qa"] : []),
     ...(tabPermissions.assets ? ["assets"] : []),
@@ -319,17 +321,25 @@ export function ProjectDetailsClient({
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-2 gap-3">
               <div>
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block">
-                  Costing / BQ Ceiling
+                  Proposal Valuation
                 </span>
-                <span className="text-base font-black text-slate-900 font-mono">
-                  {formatCurrencyMYR(project.totalBqAmount || 0)}
+                <span className="text-sm font-black text-rose-700 font-mono">
+                  {formatCurrencyMYR(project.proposalValuation || 0)}
                 </span>
               </div>
               <div className="text-right">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  Costing / BQ
+                </span>
+                <span className="text-sm font-black text-slate-900 font-mono">
+                  {formatCurrencyMYR(project.totalBqAmount || 0)}
+                </span>
+              </div>
+              <div className="col-span-2 pt-2 border-t border-slate-200/80 flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   QA Sign-Off
                 </span>
                 <span
@@ -349,6 +359,7 @@ export function ProjectDetailsClient({
       <div className="border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto pb-px print:hidden">
         {tabPermissions.timeline && (
           <button
+            type="button"
             onClick={() => setActiveTab("timeline")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "timeline"
@@ -357,10 +368,7 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "timeline" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600 rounded-full" />
             )}
             <KanbanSquare className="w-4 h-4" />
             <span>1. Work Plan &amp; Timeline</span>
@@ -370,8 +378,30 @@ export function ProjectDetailsClient({
           </button>
         )}
 
+        {(tabPermissions.costing || tabPermissions.assets) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("proposals")}
+            className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
+              activeTab === "proposals"
+                ? "text-rose-700 font-bold"
+                : "text-slate-600 hover:text-slate-900 font-medium"
+            }`}
+          >
+            {activeTab === "proposals" && (
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-rose-600 rounded-full" />
+            )}
+            <FileText className="w-4 h-4" />
+            <span>2. Proposals &amp; Valuation</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-50 text-rose-700 border border-rose-200 font-mono">
+              {project.proposals?.length || 0}
+            </span>
+          </button>
+        )}
+
         {tabPermissions.costing && (
           <button
+            type="button"
             onClick={() => setActiveTab("costing")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "costing"
@@ -380,13 +410,10 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "costing" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-600 rounded-full" />
             )}
             <FileSpreadsheet className="w-4 h-4" />
-            <span>2. Costing &amp; Quotation</span>
+            <span>3. Costing &amp; Quotation</span>
             <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700 border border-slate-200 font-mono">
               {project.bqItems?.length || 0}
             </span>
@@ -395,6 +422,7 @@ export function ProjectDetailsClient({
 
         {tabPermissions.qa && (
           <button
+            type="button"
             onClick={() => setActiveTab("qa")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "qa"
@@ -403,13 +431,10 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "qa" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-purple-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-purple-600 rounded-full" />
             )}
             <ClipboardCheck className="w-4 h-4" />
-            <span>3. QA &amp; Client Sign-Off</span>
+            <span>4. QA &amp; Client Sign-Off</span>
             <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700 border border-slate-200 font-mono">
               {latestQa?.items?.length || project.bqItems?.length || 0}
             </span>
@@ -418,6 +443,7 @@ export function ProjectDetailsClient({
 
         {tabPermissions.assets && (
           <button
+            type="button"
             onClick={() => setActiveTab("assets")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "assets"
@@ -426,13 +452,10 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "assets" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-teal-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-teal-600 rounded-full" />
             )}
             <Layers className="w-4 h-4" />
-            <span>4. Briefs, Mockups &amp; Specs</span>
+            <span>5. Briefs, Mockups &amp; Specs</span>
             <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700 border border-slate-200 font-mono">
               {project.assets?.length || 0}
             </span>
@@ -441,6 +464,7 @@ export function ProjectDetailsClient({
 
         {tabPermissions.financial && (
           <button
+            type="button"
             onClick={() => setActiveTab("financial")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "financial"
@@ -449,18 +473,22 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "financial" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-amber-600 rounded-full" />
             )}
             <DollarSign className="w-4 h-4" />
-            <span>5. Vendor PO &amp; Finance</span>
+            <span>6. Finance &amp; Supporting Docs</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+              {(project.purchaseOrders?.length || 0) +
+                (project.invoices?.length || 0) +
+                (project.receipts?.length || 0) +
+                (project.supportingDocs?.length || 0)}
+            </span>
           </button>
         )}
 
         {tabPermissions.report && (
           <button
+            type="button"
             onClick={() => setActiveTab("report")}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs whitespace-nowrap cursor-pointer transition active:scale-95 ${
               activeTab === "report"
@@ -469,46 +497,42 @@ export function ProjectDetailsClient({
             }`}
           >
             {activeTab === "report" && (
-              <motion.span
-                layoutId="project-tab-underline"
-                className="absolute inset-x-0 bottom-0 h-0.5 bg-indigo-600 rounded-full"
-              />
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-indigo-600 rounded-full" />
             )}
             <Sparkles className="w-4 h-4 text-indigo-600" />
-            <span>6. Executive Report (AI)</span>
+            <span>7. Executive Report (AI)</span>
           </button>
         )}
       </div>
 
-      {/* Animated Tab Content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {activeTab === "timeline" && tabPermissions.timeline && (
-            <ProjectTimelineTab projectId={project.id} tasks={project.tasks || []} />
-          )}
-          {activeTab === "costing" && tabPermissions.costing && (
-            <ProjectCostingTab projectId={project.id} initialItems={project.bqItems || []} />
-          )}
-          {activeTab === "qa" && tabPermissions.qa && (
-            <ProjectQaSignOffTab projectId={project.id} project={project} />
-          )}
-          {activeTab === "assets" && tabPermissions.assets && (
-            <ProjectAssetsTab projectId={project.id} assets={project.assets || []} />
-          )}
-          {activeTab === "financial" && tabPermissions.financial && (
-            <ProjectFinancialTab projectId={project.id} project={project} />
-          )}
-          {activeTab === "report" && tabPermissions.report && (
-            <ProjectFullReportTab projectId={project.id} project={project} />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      {/* Instant Tab Content */}
+      <div key={activeTab} className="bo2-fade-in">
+        {activeTab === "timeline" && tabPermissions.timeline && (
+          <ProjectTimelineTab projectId={project.id} tasks={project.tasks || []} />
+        )}
+        {activeTab === "proposals" && (tabPermissions.costing || tabPermissions.assets) && (
+          <ProjectProposalsTab
+            projectId={project.id}
+            proposals={project.proposals || []}
+            activeValuation={project.proposalValuation || 0}
+          />
+        )}
+        {activeTab === "costing" && tabPermissions.costing && (
+          <ProjectCostingTab projectId={project.id} initialItems={project.bqItems || []} />
+        )}
+        {activeTab === "qa" && tabPermissions.qa && (
+          <ProjectQaSignOffTab projectId={project.id} project={project} />
+        )}
+        {activeTab === "assets" && tabPermissions.assets && (
+          <ProjectAssetsTab projectId={project.id} assets={project.assets || []} />
+        )}
+        {activeTab === "financial" && tabPermissions.financial && (
+          <ProjectFinancialTab projectId={project.id} project={project} />
+        )}
+        {activeTab === "report" && tabPermissions.report && (
+          <ProjectFullReportTab projectId={project.id} project={project} />
+        )}
+      </div>
     </PageEntrance>
   )
 }

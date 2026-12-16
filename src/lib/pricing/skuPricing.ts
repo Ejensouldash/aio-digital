@@ -120,6 +120,24 @@ export const DEFAULT_DIGITAL_SKUS: DigitalSkuDefinition[] = [
     uom: "MONTH",
     description: "Cloud hosting, backups, security updates & SLA support",
   },
+  {
+    sku: "RNT-LED-EVENT",
+    name: "Modular LED Screen Event Rental",
+    pillar: "RENTAL",
+    category: "Event Rental",
+    defaultPrice: 3800,
+    uom: "DAY",
+    description: "Indoor/outdoor P2.6/P3.9 LED wall rental with rigging & onsite crew",
+  },
+  {
+    sku: "RNT-AV-PKG",
+    name: "Event AV & Digital Signage Rental Package",
+    pillar: "RENTAL",
+    category: "Equipment Rental",
+    defaultPrice: 2500,
+    uom: "DAY",
+    description: "Digital totems, audio switcher, lighting & short-term event leasing",
+  },
 ]
 
 export async function ensureDefaultSkuMasterPrices() {

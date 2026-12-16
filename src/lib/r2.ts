@@ -26,9 +26,12 @@ function getR2Config() {
   return { accountId, bucket, endpoint, prefix }
 }
 
+const globalForR2 = globalThis as unknown as { r2Client?: S3Client }
+
 export function getR2Client() {
+  if (globalForR2.r2Client) return globalForR2.r2Client
   const { endpoint } = getR2Config()
-  return new S3Client({
+  const client = new S3Client({
     region: "auto",
     endpoint,
     credentials: {
@@ -36,6 +39,23 @@ export function getR2Client() {
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY?.trim() || "",
     },
   })
+  globalForR2.r2Client = client
+  return client
+}
+
+export function getR2Prefix(): string {
+  const { prefix } = getR2Config()
+  return prefix.endsWith("/") ? prefix : `${prefix}/`
+}
+
+export function resolveProjectFileUrl(
+  fileKey?: string | null,
+  fileUrl?: string | null
+): string | null {
+  if (fileKey && !fileKey.startsWith("inline://")) {
+    return `/api/projects/files?key=${encodeURIComponent(fileKey)}`
+  }
+  return fileUrl || null
 }
 
 export function buildPrefixedKey(subPath: string): string {

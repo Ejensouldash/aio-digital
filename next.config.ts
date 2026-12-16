@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
         "*.railway.app",
       ],
     },
-    optimizePackageImports: ["recharts", "lucide-react", "date-fns", "exceljs"],
+    optimizePackageImports: ["recharts", "lucide-react", "date-fns", "exceljs", "framer-motion"],
   },
   async headers() {
     return [

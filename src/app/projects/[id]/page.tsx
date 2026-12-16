@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation"
 import { getAccessInfo, hasAnyModule, hasModule } from "@/lib/access"
 import { getDigitalProjectById } from "@/app/actions/projects"
+import { resolveProjectFileUrl } from "@/lib/r2"
 import { ProjectDetailsClient } from "@/components/projects/ProjectDetailsClient"
 
 export const dynamic = "force-dynamic"
@@ -67,21 +68,40 @@ export default async function ProjectDetailPage({
       })),
     })),
     assets: p.assets.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
+    proposals: p.proposals.map((prop) => ({
+      ...prop,
+      fileUrl: resolveProjectFileUrl(prop.fileKey, prop.fileUrl) || prop.fileUrl,
+      createdAt: prop.createdAt.toISOString(),
+    })),
     purchaseOrders: p.purchaseOrders.map((po) => ({
       ...po,
+      fileUrl: resolveProjectFileUrl(po.fileKey, po.fileUrl),
       issueDate: po.issueDate.toISOString(),
       createdAt: po.createdAt.toISOString(),
     })),
     deliveryOrders: p.deliveryOrders.map((d) => ({
       ...d,
+      fileUrl: resolveProjectFileUrl(d.fileKey, d.fileUrl),
       receivedDate: d.receivedDate.toISOString(),
       createdAt: d.createdAt.toISOString(),
     })),
     invoices: p.invoices.map((inv) => ({
       ...inv,
+      fileUrl: resolveProjectFileUrl(inv.fileKey, inv.fileUrl),
       invoiceDate: inv.invoiceDate.toISOString(),
       dueDate: inv.dueDate?.toISOString() || null,
       createdAt: inv.createdAt.toISOString(),
+    })),
+    receipts: p.receipts.map((r) => ({
+      ...r,
+      fileUrl: resolveProjectFileUrl(r.fileKey, r.fileUrl),
+      receiptDate: r.receiptDate.toISOString(),
+      createdAt: r.createdAt.toISOString(),
+    })),
+    supportingDocs: p.supportingDocs.map((doc) => ({
+      ...doc,
+      fileUrl: resolveProjectFileUrl(doc.fileKey, doc.fileUrl) || doc.fileUrl,
+      createdAt: doc.createdAt.toISOString(),
     })),
     auditLogs: p.auditLogs.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
     qaSessions: p.qaSessions.map((q) => ({

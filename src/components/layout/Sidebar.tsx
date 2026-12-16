@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
 import {
   LayoutDashboard,
   FolderKanban,
@@ -203,11 +202,7 @@ export function Sidebar({
               }`}
             >
               {isActiveLink("/dashboard") && (
-                <motion.span
-                  layoutId="sidebar-active-pill"
-                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm"
-                />
+                <span className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm" />
               )}
               <LayoutDashboard className="h-4 w-4 shrink-0 relative z-10" />
               {!isCollapsed && (
@@ -231,11 +226,7 @@ export function Sidebar({
               }`}
             >
               {isActiveLink("/dashboard/heatmap") && (
-                <motion.span
-                  layoutId="sidebar-active-pill"
-                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm"
-                />
+                <span className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm" />
               )}
               <MapPin className="h-4 w-4 shrink-0 relative z-10 text-rose-400" />
               {!isCollapsed && (
@@ -287,60 +278,47 @@ export function Sidebar({
                   aria-label="Expand Digital Projects submenu"
                   className="p-2.5 text-slate-400 hover:text-white rounded-r-xl cursor-pointer transition-colors"
                 >
-                  <motion.div
-                    animate={{ rotate: openSections.projects ? 180 : 0 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </motion.div>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                      openSections.projects ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
               )}
             </div>
 
-            <AnimatePresence initial={false}>
-              {openSections.projects && !isCollapsed && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="space-y-1 mt-1 pl-2 border-l border-slate-800 ml-4">
-                    {projectSubmenu.map((item) => {
-                      const active = isActiveLink(item.href)
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => handleLinkClick(item.href)}
-                          className={`relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors active:scale-[0.98] ${
-                            active
-                              ? "text-white"
-                              : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="sidebar-active-pill"
-                              transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                              className="absolute inset-0 rounded-xl bg-indigo-600 shadow-sm"
-                            />
+            {openSections.projects && !isCollapsed && (
+              <div className="overflow-hidden bo2-fade-in">
+                <div className="space-y-1 mt-1 pl-2 border-l border-slate-800 ml-4">
+                  {projectSubmenu.map((item) => {
+                    const active = isActiveLink(item.href)
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => handleLinkClick(item.href)}
+                        className={`relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors active:scale-[0.98] ${
+                          active
+                            ? "text-white"
+                            : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute inset-0 rounded-xl bg-indigo-600 shadow-sm" />
+                        )}
+                        <item.icon className="h-3.5 w-3.5 shrink-0 relative z-10" />
+                        <span className="relative z-10 flex-1 flex items-center justify-between truncate">
+                          {item.label}
+                          {isNavigatingTo(item.href) && (
+                            <Loader2 className="h-3 w-3 animate-spin opacity-80" />
                           )}
-                          <item.icon className="h-3.5 w-3.5 shrink-0 relative z-10" />
-                          <span className="relative z-10 flex-1 flex items-center justify-between truncate">
-                            {item.label}
-                            {isNavigatingTo(item.href) && (
-                              <Loader2 className="h-3 w-3 animate-spin opacity-80" />
-                            )}
-                          </span>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                        </span>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -381,60 +359,47 @@ export function Sidebar({
                   aria-label="Expand Digital Sales submenu"
                   className="p-2.5 text-slate-400 hover:text-white rounded-r-xl cursor-pointer transition-colors"
                 >
-                  <motion.div
-                    animate={{ rotate: openSections.sales ? 180 : 0 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </motion.div>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                      openSections.sales ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
               )}
             </div>
 
-            <AnimatePresence initial={false}>
-              {openSections.sales && !isCollapsed && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="space-y-1 mt-1 pl-2 border-l border-slate-800 ml-4">
-                    {salesSubmenu.map((item) => {
-                      const active = isActiveLink(item.href)
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => handleLinkClick(item.href)}
-                          className={`relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors active:scale-[0.98] ${
-                            active
-                              ? "text-white"
-                              : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="sidebar-active-pill"
-                              transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                              className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm"
-                            />
+            {openSections.sales && !isCollapsed && (
+              <div className="overflow-hidden bo2-fade-in">
+                <div className="space-y-1 mt-1 pl-2 border-l border-slate-800 ml-4">
+                  {salesSubmenu.map((item) => {
+                    const active = isActiveLink(item.href)
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => handleLinkClick(item.href)}
+                        className={`relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors active:scale-[0.98] ${
+                          active
+                            ? "text-white"
+                            : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute inset-0 rounded-xl bg-cyan-600 shadow-sm" />
+                        )}
+                        <item.icon className="h-3.5 w-3.5 shrink-0 relative z-10" />
+                        <span className="relative z-10 flex-1 flex items-center justify-between truncate">
+                          {item.label}
+                          {isNavigatingTo(item.href) && (
+                            <Loader2 className="h-3 w-3 animate-spin opacity-80" />
                           )}
-                          <item.icon className="h-3.5 w-3.5 shrink-0 relative z-10" />
-                          <span className="relative z-10 flex-1 flex items-center justify-between truncate">
-                            {item.label}
-                            {isNavigatingTo(item.href) && (
-                              <Loader2 className="h-3 w-3 animate-spin opacity-80" />
-                            )}
-                          </span>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                        </span>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -451,11 +416,7 @@ export function Sidebar({
               }`}
             >
               {isActiveLink("/users") && (
-                <motion.span
-                  layoutId="sidebar-active-pill"
-                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  className="absolute inset-0 rounded-xl bg-slate-700"
-                />
+                <span className="absolute inset-0 rounded-xl bg-slate-700" />
               )}
               <Users className="h-4 w-4 shrink-0 relative z-10" />
               {!isCollapsed && (
@@ -477,11 +438,7 @@ export function Sidebar({
               }`}
             >
               {isActiveLink("/settings") && (
-                <motion.span
-                  layoutId="sidebar-active-pill"
-                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                  className="absolute inset-0 rounded-xl bg-slate-700"
-                />
+                <span className="absolute inset-0 rounded-xl bg-slate-700" />
               )}
               <Settings className="h-4 w-4 shrink-0 relative z-10" />
               {!isCollapsed && (
